@@ -5,12 +5,13 @@ This is important to find which BMUs we have enough information on, and can ther
 import requests
 import pandas as pd
 from pathlib import Path
+from datetime import datetime, timedelta
 
 BMRA_METADATA_PATH = Path("data/0-Reference/bmra_metadata.parquet")
 OUTPUT_PATH = Path("data/2-Silver/dim_bmus.parquet")
 
 
-B1610_URL = "https://data.elexon.co.uk/bmrs/api/v1/datasets/B1610/stream"
+B1610_URL = "https://data.elexon.co.uk/bmrs/api/v1/datasets/B1610"
 NESO_URL = "https://api.neso.energy/api/3/action/datastore_search_sql"
 
 def get_b1610_bmus():
@@ -27,7 +28,9 @@ def get_b1610_bmus():
     response.raise_for_status()
 
     #Convert JSON to a DataFrame
-    b1610 = pd.json_normalize(response.json())
+    data = response.json()
+    b1610 = pd.DataFrame(data)
+    b1610 = pd.json_normalize(b1610.iloc[:,0])
 
     #Whitespace and numeric cleaning for relevant columns
     for col in ["bmUnit", "nationalGridBmUnitId"]:
