@@ -75,12 +75,9 @@ def get_neso_bmus():
 
     settlement_date = (datetime.today() + timedelta(days=1)).strftime("%Y-%m-%d")
 
-    sql_query = f'''
-        SELECT DISTINCT "Generator_Name"
-        FROM "90e581e9-2d7f-4eaa-8fe0-6e323ee0f5f7"
-        WHERE "Datetime" = '{settlement_date}T00:00:00'
-        ORDER BY "Generator_Name"
-    '''
+    sql_query = f'''SELECT COUNT(*) OVER () AS _count, * FROM "342aae25-d3a6-436c-b168-db8b247ccb83" 
+    WHERE "Date" >= '{settlement_date}T00:00:00.000Z' 
+    ORDER BY "_id" '''
 
     response = requests.get(
         NESO_URL,
@@ -89,7 +86,6 @@ def get_neso_bmus():
     )
 
     response.raise_for_status()
-
     records = response.json()["result"]["records"]
     neso = pd.DataFrame(records)
 
