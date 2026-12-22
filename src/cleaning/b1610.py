@@ -2,7 +2,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import BRONZE_DIR, SILVER_DIR
-
+from src.reference.return_bmu_ids import load_Elexon_bmu_ids
 
 INPUT_DIR = BRONZE_DIR / "b1610"
 OUTPUT_DIR =  SILVER_DIR / "b1610"
@@ -13,8 +13,14 @@ REQUIRED_COLUMNS = [
     "halfHourEndTime",
     "quantity",
 ]
+OUTPUT_COLUMNS = [
+    "bmu_id",
+    "nat_grid_bmu_id",
+    "settlement_end_time",
+    "actual_generation",
+]
 
-def clean_b1610(df):
+def clean_b1610(df, bmu_ids):
     """Clean and validate a B1610 batch."""
 
     # Check required columns
@@ -25,28 +31,35 @@ def clean_b1610(df):
     df = df[REQUIRED_COLUMNS].copy()
 
     # Standardise identifiers
-    for col in ["bmUnit", "nationalGridBmUnitId"]:
-        df[col] = df[col].astype("string").str.strip()
+    df["bmu_id"] = df["bmUnit"].astype("string").str.strip()
+    df["nat_grid_bmu_id"] = df["nationalGridBmUnitId"].astype("string").str.strip()
+
+    df = df[df["bmu_id"].isin(bmu_ids)].copy()
 
     # Convert timestamps and quantities
-    df["halfHourEndTime"] = pd.to_datetime(
+    df["settlement_end_time"] = pd.to_datetime(
         df["halfHourEndTime"], errors="coerce", utc=True
     )
-    df["quantity"] = pd.to_numeric(df["quantity"], errors="coerce")
+    df["actual_generation"] = pd.to_numeric(df["quantity"], errors="coerce")
+
 
     # Remove records without essential values
+    extra_columns = set(df.columns) - set(OUTPUT_COLUMNS)
+    if extra_columns:
+        df = df.drop(columns=extra_columns)
+
     df = df.dropna(
         subset=[
-            "bmUnit",
-            "nationalGridBmUnitId",
-            "halfHourEndTime",
-            "quantity",
+            "bmu_id",
+            "nat_grid_bmu_id",
+            "settlement_end_time",
+            "actual_generation",
         ]
     )
 
     # Remove duplicate BMU / settlement-period records
     df = df.drop_duplicates(
-        subset=["bmUnit", "halfHourEndTime"],
+        subset=["bmu_id", "settlement_end_time"],
         keep="last",
     )
 
@@ -56,7 +69,8 @@ def clean_b1610(df):
 
 def collate_b1610():
     """Clean Bronze batches and produce one Silver file per year."""
-
+    bmu_ids = set(load_Elexon_bmu_ids())
+    print(f"Filtering to {len(bmu_ids)} selected BMUs")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     files = sorted(INPUT_DIR.glob("*.parquet"))
@@ -73,11 +87,11 @@ def collate_b1610():
         df = pd.read_parquet(file)
 
         # Clean each batch
-        df = clean_b1610(df)
+        df = clean_b1610(df, bmu_ids)
 
         # Assign midnight-ending periods to the previous year
         settlement_year = (
-            df["halfHourEndTime"] - pd.Timedelta(nanoseconds=1)
+            df["settlement_end_time"] - pd.Timedelta(nanoseconds=1)
         ).dt.year
         # Group by settlement year
         for year, year_df in df.groupby(settlement_year):
@@ -91,13 +105,13 @@ def collate_b1610():
 
         # Remove duplicates across batches
         annual_df = annual_df.drop_duplicates(
-            subset=["bmUnit", "halfHourEndTime"],
+            subset=["bmu_id", "settlement_end_time"],
             keep="last",
         )
 
         # Sort chronologically, then by BMU
         annual_df = annual_df.sort_values(
-            ["halfHourEndTime", "bmUnit"]
+            ["settlement_end_time", "bmu_id"]
         ).reset_index(drop=True)
 
         output_file = OUTPUT_DIR / f"b1610_{year}.parquet"
