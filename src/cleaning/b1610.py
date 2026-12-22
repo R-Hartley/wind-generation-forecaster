@@ -53,6 +53,7 @@ def clean_b1610(df):
     return df
 
 
+
 def collate_b1610():
     """Clean Bronze batches and produce one Silver file per year."""
 
@@ -61,49 +62,49 @@ def collate_b1610():
     files = sorted(INPUT_DIR.glob("*.parquet"))
 
     if not files:
-        raise FileNotFoundError(f"No Bronze Parquet files found in {INPUT_DIR}")
+        raise FileNotFoundError(f"No Bronze files found in {INPUT_DIR}")
 
     print(f"Found {len(files)} Bronze files")
 
     yearly_data = {}
 
     for file in files:
-        print(f"Processing {file.name}")
 
         df = pd.read_parquet(file)
 
         # Clean each batch
         df = clean_b1610(df)
 
-        print(f"  {len(df):,} clean records")
+        # Assign midnight-ending periods to the previous year
+        settlement_year = (
+            df["halfHourEndTime"] - pd.Timedelta(nanoseconds=1)
+        ).dt.year
+        # Group by settlement year
+        for year, year_df in df.groupby(settlement_year):
 
-        # Split into calendar years
-        for year, year_df in df.groupby(df["halfHourEndTime"].dt.year):
-            print("year", year_df.head())
-            if year not in yearly_data:
-                yearly_data[year] = []
-
-            yearly_data[year].append(year_df)
+            yearly_data.setdefault(year, []).append(year_df)
 
     # Combine and save yearly files
     for year, batches in sorted(yearly_data.items()):
 
         annual_df = pd.concat(batches, ignore_index=True)
 
-        # Final deduplication across batch boundaries
+        # Remove duplicates across batches
         annual_df = annual_df.drop_duplicates(
             subset=["bmUnit", "halfHourEndTime"],
             keep="last",
         )
 
+        # Sort chronologically, then by BMU
         annual_df = annual_df.sort_values(
-            ["bmUnit", "halfHourEndTime"]
+            ["halfHourEndTime", "bmUnit"]
         ).reset_index(drop=True)
 
         output_file = OUTPUT_DIR / f"b1610_{year}.parquet"
 
         annual_df.to_parquet(output_file, engine="pyarrow", index=False)
 
-        print(f"Saved {len(annual_df):,} rows to {output_file}")
+        print(f"Saved {len(annual_df):,} rows for {year}")
 
-    print("All yearly B1610 Silver files saved")
+    print("All yearly B1610 files saved")
+
