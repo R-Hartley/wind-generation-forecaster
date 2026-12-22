@@ -1,2 +1,4 @@
 0 - Rob Test/
 data/1-bronze/
+__pycache__/
+*.py[cod]
