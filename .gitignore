@@ -1,5 +1,10 @@
+# macOS
+.DS_Store
+
+# Python
 0 - Rob Test/
-data/1-bronze/
-data/2-silver/
 __pycache__/
 *.py[cod]
+
+# Data
+data/
