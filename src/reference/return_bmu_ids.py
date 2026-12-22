@@ -13,7 +13,7 @@ def load_Elexon_bmu_ids():
         )
 
     dim_bmus = pd.read_parquet(DIM_BMUS_PATH)
-    print(dim_bmus)
+
     bmu_ids = (
         dim_bmus["Elexon BMU ID"]
         .dropna()
